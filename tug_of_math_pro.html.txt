@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Перетягивание каната PRO</title>
+<style>
+    body {
+        margin: 0;
+        font-family: Arial, sans-serif;
+        background: linear-gradient(to right, #4facfe, #00f2fe);
+        overflow: hidden;
+    }
+    .topBar {
+        position: absolute;
+        top: 0;
+        width: 100%;
+        display: flex;
+        justify-content: space-between;
+        padding: 10px 40px;
+        color: white;
+        font-size: 28px;
+        box-sizing: border-box;
+    }
+    .ui {
+        position: absolute;
+        top: 70px;
+        width: 100%;
+        display: flex;
+        justify-content: space-between;
+        padding: 0 40px;
+        box-sizing: border-box;
+        color: white;
+    }
+    .playerPanel {
+        text-align: center;
+        width: 40%;
+    }
+    .task { font-size: 46px; margin: 10px 0; }
+    input {
+        font-size: 36px;
+        width: 120px;
+        text-align: center;
+        border-radius: 10px;
+        border: none;
+        padding: 8px;
+    }
+    button {
+        font-size: 24px;
+        margin-top: 8px;
+        padding: 8px 16px;
+        border-radius: 10px;
+        border: none;
+        cursor: pointer;
+    }
+</style>
+</head>
+<body>
+
+<div class="topBar">
+    <div>Игрок 1: <span id="score1">0</span></div>
+    <div>⏳ Время: <span id="timer">10</span></div>
+    <div>Игрок 2: <span id="score2">0</span></div>
+</div>
+
+<div class="ui">
+    <div class="playerPanel">
+        <h2>Игрок 1</h2>
+        <div id="task1" class="task"></div>
+        <input type="number" id="answer1">
+        <br>
+        <button onclick="checkAnswer(1)">Ответить</button>
+    </div>
+
+    <div class="playerPanel">
+        <h2>Игрок 2</h2>
+        <div id="task2" class="task"></div>
+        <input type="number" id="answer2">
+        <br>
+        <button onclick="checkAnswer(2)">Ответить</button>
+    </div>
+</div>
+
+<canvas id="gameCanvas"></canvas>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+let ropeX = canvas.width/2;
+let pullForce = 0;
+let legPhase = 0;
+let flash = 0;
+
+let score1 = 0, score2 = 0;
+
+const correctSound = new Audio("https://actions.google.com/sounds/v1/cartoon/clang_and_wobble.ogg");
+const winSound = new Audio("https://actions.google.com/sounds/v1/crowds/large_crowd_cheer.ogg");
+
+function drawRope(){
+    ctx.lineWidth=6; ctx.strokeStyle="#5a3d1e";
+    ctx.beginPath();
+    ctx.moveTo(ropeX-200, canvas.height/2);
+    ctx.lineTo(ropeX+200, canvas.height/2);
+    ctx.stroke();
+}
+
+function drawFace(strain){
+    ctx.fillStyle="black";
+    ctx.beginPath();
+    ctx.arc(-5,-42,2,0,Math.PI*2);
+    ctx.arc(5,-42,2,0,Math.PI*2);
+    ctx.fill();
+    ctx.beginPath();
+    strain ? ctx.arc(0,-35,6,Math.PI,2*Math.PI) : ctx.arc(0,-32,6,0,Math.PI);
+    ctx.stroke();
+}
+
+function drawPlayer(x,y,lean,strain){
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.rotate(lean);
+    ctx.beginPath();
+    ctx.arc(0,-40,15,0,Math.PI*2);
+    ctx.fillStyle="#ffe0bd";
+    ctx.fill();
+    drawFace(strain);
+
+    ctx.strokeStyle="black"; ctx.lineWidth=4;
+    ctx.beginPath(); ctx.moveTo(0,-25); ctx.lineTo(0,20); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0,-10); ctx.lineTo(30,-5); ctx.stroke();
+
+    let legMove=Math.sin(legPhase)*6;
+    ctx.beginPath();
+    ctx.moveTo(0,20); ctx.lineTo(-15-legMove,50);
+    ctx.moveTo(0,20); ctx.lineTo(15+legMove,50);
+    ctx.stroke();
+    ctx.restore();
+}
+
+function gameLoop(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    ropeX+=pullForce;
+    pullForce*=0.9;
+    legPhase+=0.2;
+
+    let lean1=pullForce<0?-0.35:-0.05;
+    let lean2=pullForce>0?0.35:0.05;
+    let strain1=pullForce<-3;
+    let strain2=pullForce>3;
+
+    drawRope();
+    drawPlayer(ropeX-220,canvas.height/2,lean1,strain1);
+    drawPlayer(ropeX+220,canvas.height/2,lean2,strain2);
+
+    if(flash>0){
+        ctx.fillStyle="rgba(255,255,255,0.3)";
+        ctx.fillRect(0,0,canvas.width,canvas.height);
+        flash--;
+    }
+
+    requestAnimationFrame(gameLoop);
+}
+
+function generateTask(){
+    const ops=["+","-","×","÷"];
+    const op=ops[Math.floor(Math.random()*ops.length)];
+    let a=Math.floor(Math.random()*20)+1;
+    let b=Math.floor(Math.random()*20)+1;
+    if(op==="÷") a=a*b;
+    let ans={"+":a+b,"-":a-b,"×":a*b,"÷":a/b}[op];
+    return {q:`${a} ${op} ${b}`,a:ans};
+}
+
+let t1=generateTask(), t2=generateTask();
+task1.innerText=t1.q; task2.innerText=t2.q;
+
+function newRound(){
+    ropeX=canvas.width/2;
+    t1=generateTask(); t2=generateTask();
+    task1.innerText=t1.q; task2.innerText=t2.q;
+    startTimer();
+}
+
+function checkAnswer(p){
+    let input=document.getElementById("answer"+p);
+    let val=parseInt(input.value);
+    if(p===1 && val===t1.a){ pullForce-=12; flash=5; correctSound.play(); t1=generateTask(); task1.innerText=t1.q; }
+    if(p===2 && val===t2.a){ pullForce+=12; flash=5; correctSound.play(); t2=generateTask(); task2.innerText=t2.q; }
+    input.value="";
+    checkWin();
+}
+
+function checkWin(){
+    if(ropeX<canvas.width*0.2){ score1++; score1El.innerText=score1; roundWin(1); }
+    if(ropeX>canvas.width*0.8){ score2++; score2El.innerText=score2; roundWin(2); }
+}
+
+function roundWin(p){
+    winSound.play();
+    if(score1===3||score2===3){
+        alert("🏆 Победил Игрок "+p+" в игре!");
+        location.reload();
+    } else {
+        setTimeout(newRound,1500);
+    }
+}
+
+let timerEl=document.getElementById("timer");
+let score1El=document.getElementById("score1");
+let score2El=document.getElementById("score2");
+let time=10, interval;
+
+function startTimer(){
+    clearInterval(interval);
+    time=10;
+    timerEl.innerText=time;
+    interval=setInterval(()=>{
+        time--; timerEl.innerText=time;
+        if(time===0){
+            clearInterval(interval);
+            newRound();
+        }
+    },1000);
+}
+
+startTimer();
+gameLoop();
+</script>
+</body>
+</html>
